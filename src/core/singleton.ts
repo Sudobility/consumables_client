@@ -26,6 +26,7 @@ export function initializeConsumables(config: ConsumablesConfig): void {
   instance = new ConsumablesService({
     adapter: config.adapter,
     apiClient: config.apiClient,
+    getUserId: () => currentUserId,
   });
 }
 

@@ -27,6 +27,8 @@ export interface ConsumablesApiClientConfig {
   creditProductsPath?: string;
   /** Optional endpoint to pin the current user purchase to the selected entity. */
   purchaseTargetPath?: string;
+  /** Endpoint that returns an immutable checkout ID for receipt verification. */
+  checkoutPath?: string;
 }
 
 export interface CreditCouponHistoryItem {
@@ -60,6 +62,7 @@ export class ConsumablesApiClient {
   private readonly entityHeaderName: string | undefined;
   private readonly creditProductsPath: string;
   private readonly purchaseTargetPath: string | undefined;
+  private readonly checkoutPath: string | undefined;
 
   constructor(config: ConsumablesApiClientConfig) {
     this.baseUrl = config.baseUrl.replace(/\/$/, "");
@@ -71,6 +74,7 @@ export class ConsumablesApiClient {
     this.creditProductsPath =
       config.creditProductsPath ?? "/api/v1/public/consumables/offerings";
     this.purchaseTargetPath = config.purchaseTargetPath;
+    this.checkoutPath = config.checkoutPath;
   }
 
   private async requestOptions() {
@@ -230,10 +234,25 @@ export class ConsumablesApiClient {
   }
 
   /** Send the optional entity target before opening the store purchase sheet. */
-  async prepareCreditPurchase(): Promise<void> {
+  async prepareCreditPurchase(productId?: string): Promise<string | undefined> {
     const entityId = this.getEntityId?.();
+    if (this.checkoutPath && productId) {
+      const checkout = await this.post<{ id: string }>(this.checkoutPath, {
+        entityId,
+        productId,
+      });
+      if (!checkout?.id)
+        throw new Error("The server did not start the credit checkout.");
+      return checkout.id;
+    }
     if (this.purchaseTargetPath && entityId)
       await this.setCreditPurchaseTarget(entityId);
+    return undefined;
+  }
+
+  async cancelCreditPurchase(id: string): Promise<void> {
+    if (this.checkoutPath)
+      await this.post(`${this.checkoutPath}/${encodeURIComponent(id)}/cancel`);
   }
 
   /**
@@ -248,6 +267,7 @@ export class ConsumablesApiClient {
     product_id?: string;
     price_cents?: number;
     currency?: string;
+    checkout_id?: string;
   }): Promise<CreditBalance> {
     const data = await this.post<{
       balance: number;

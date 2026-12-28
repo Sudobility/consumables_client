@@ -44,9 +44,7 @@ function createMockApiClient() {
     getCreditProducts: vi
       .fn()
       .mockResolvedValue([{ productId: "credits_5", credits: 5 }]),
-    getBalance: vi
-      .fn()
-      .mockResolvedValue({ balance: 10, initialCredits: 3 }),
+    getBalance: vi.fn().mockResolvedValue({ balance: 10, initialCredits: 3 }),
     recordPurchase: vi
       .fn()
       .mockResolvedValue({ balance: 15, initialCredits: 3 }),
@@ -134,7 +132,7 @@ describe("ConsumablesService", () => {
       expect(result).toEqual({ balance: 10, initialCredits: 3 });
       expect(
         (apiClient as unknown as { getBalance: ReturnType<typeof vi.fn> })
-          .getBalance
+          .getBalance,
       ).toHaveBeenCalledTimes(1);
     });
 
@@ -170,7 +168,7 @@ describe("ConsumablesService", () => {
           apiClient as unknown as {
             recordPurchase: ReturnType<typeof vi.fn>;
           }
-        ).recordPurchase
+        ).recordPurchase,
       ).toHaveBeenCalledWith({
         credits: 5,
         source: "web",
@@ -180,6 +178,39 @@ describe("ConsumablesService", () => {
         currency: "USD",
       });
       expect(result).toEqual({ balance: 15, initialCredits: 3 });
+    });
+
+    it("forwards the product and the exact checkout ID", async () => {
+      vi.mocked(apiClient.prepareCreditPurchase).mockResolvedValue("intent-1");
+      await service.loadOfferings();
+      await service.purchase({ packageId: "pkg_5", offeringId: "default" });
+      expect(apiClient.prepareCreditPurchase).toHaveBeenCalledWith("credits_5");
+      expect(apiClient.recordPurchase).toHaveBeenCalledWith(
+        expect.objectContaining({
+          checkout_id: "intent-1",
+          transaction_ref_id: "txn_123",
+        }),
+      );
+    });
+
+    it("keeps the store closed if the buyer changes during checkout preparation", async () => {
+      let user = "alice";
+      const guarded = new ConsumablesService({
+        apiClient,
+        adapter,
+        getUserId: () => user,
+      });
+      vi.mocked(apiClient.prepareCreditPurchase).mockImplementation(
+        async () => {
+          user = "bob";
+          return "intent-1";
+        },
+      );
+      await guarded.loadOfferings();
+      await expect(
+        guarded.purchase({ packageId: "pkg_5", offeringId: "default" }),
+      ).rejects.toThrow("account changed");
+      expect(adapter.purchase).not.toHaveBeenCalled();
     });
 
     it("should update balance cache after purchase", async () => {
@@ -203,7 +234,7 @@ describe("ConsumablesService", () => {
       expect(result).toEqual({ balance: 9, success: true });
       expect(
         (apiClient as unknown as { recordUsage: ReturnType<typeof vi.fn> })
-          .recordUsage
+          .recordUsage,
       ).toHaveBeenCalledWith("logo.svg");
     });
 
@@ -227,7 +258,7 @@ describe("ConsumablesService", () => {
           apiClient as unknown as {
             getPurchaseHistory: ReturnType<typeof vi.fn>;
           }
-        ).getPurchaseHistory
+        ).getPurchaseHistory,
       ).toHaveBeenCalledWith(10, 5);
     });
   });
@@ -241,7 +272,7 @@ describe("ConsumablesService", () => {
           apiClient as unknown as {
             getUsageHistory: ReturnType<typeof vi.fn>;
           }
-        ).getUsageHistory
+        ).getUsageHistory,
       ).toHaveBeenCalledWith(20, 10);
     });
   });

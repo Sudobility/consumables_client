@@ -19,11 +19,13 @@ import type { ConsumablesApiClient } from "../network/ConsumablesApiClient";
 export interface ConsumablesServiceConfig {
   adapter: ConsumablesAdapter;
   apiClient: ConsumablesApiClient;
+  getUserId?: () => string | undefined;
 }
 
 export class ConsumablesService {
   private adapter: ConsumablesAdapter;
   private apiClient: ConsumablesApiClient;
+  private readonly getUserId: () => string | undefined;
   private balanceCache: CreditBalance | null = null;
   private balanceCacheEntityId: string | null = null;
   private offeringsCache: Map<string, CreditOffering> = new Map();
@@ -36,6 +38,7 @@ export class ConsumablesService {
   constructor(config: ConsumablesServiceConfig) {
     this.adapter = config.adapter;
     this.apiClient = config.apiClient;
+    this.getUserId = config.getUserId ?? (() => undefined);
   }
 
   /**
@@ -183,9 +186,33 @@ export class ConsumablesService {
       ...params,
       packageId: selectedPackage.storePackageId ?? selectedPackage.packageId,
     };
-    await this.apiClient.prepareCreditPurchase();
-    // 1. Call adapter.purchase() — opens RevenueCat payment UI
-    const purchaseResult = await this.adapter.purchase(adapterParams);
+    const entityId = this.apiClient.getSelectedEntityId();
+    const buyerId = this.getUserId();
+    const checkoutId = await this.apiClient.prepareCreditPurchase(
+      selectedPackage.productId,
+    );
+    if (checkoutId && this.getUserId() !== buyerId) {
+      throw new Error("The purchasing account changed.");
+    }
+    // The receipt may be delivered by webhook before the store UI returns.
+    let purchaseResult;
+    try {
+      purchaseResult = await this.adapter.purchase(adapterParams);
+    } catch (error) {
+      // Only a definitive store cancellation frees the checkout. A timeout
+      // or pending approval can still produce a valid receipt later.
+      if (
+        checkoutId &&
+        typeof error === "object" &&
+        error !== null &&
+        (("userCancelled" in error && error.userCancelled === true) ||
+          ("code" in error && error.code === "purchase_cancelled"))
+      )
+        await this.apiClient
+          .cancelCreditPurchase(checkoutId)
+          .catch(() => undefined);
+      throw error;
+    }
     if (
       purchaseResult.productId.toLowerCase() !==
       selectedPackage.productId.toLowerCase()
@@ -193,6 +220,10 @@ export class ConsumablesService {
       throw new Error(
         "RevenueCat returned a different product than the selected credit package",
       );
+    }
+
+    if (checkoutId && this.getUserId() !== buyerId) {
+      throw new Error("The purchasing account changed.");
     }
 
     // 2. Record on backend
@@ -211,12 +242,18 @@ export class ConsumablesService {
       product_id: purchaseResult.productId,
       price_cents: purchaseResult.priceCents,
       currency: purchaseResult.currency,
+      ...(checkoutId ? { checkout_id: checkoutId } : {}),
     });
 
     // 3. Update cache
-    this.balanceCache = balance;
-    this.balanceCacheEntityId = this.apiClient.getSelectedEntityId();
-    this.balanceLoadSequence += 1;
+    if (
+      entityId === this.apiClient.getSelectedEntityId() &&
+      buyerId === this.getUserId()
+    ) {
+      this.balanceCache = balance;
+      this.balanceCacheEntityId = entityId;
+      this.balanceLoadSequence += 1;
+    }
 
     return balance;
   }
