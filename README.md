@@ -7,8 +7,8 @@ React (web) and React Native.
 
 The package deliberately contains **no payment SDK**. Store integration (RevenueCat, StoreKit,
 Google Play, etc.) is supplied by the host through an injected `ConsumablesAdapter`. Concrete
-adapters live in the platform UI packages (`@sudobility/consumables_pages` for web,
-`@sudobility/consumables_pages_rn` for React Native).
+adapters live in the UI package `@sudobility/consumables_pages`, which serves both web and
+React Native.
 
 - **npm name**: `@sudobility/consumables_client` (public, scoped)
 - **License**: BUSL-1.1
@@ -141,8 +141,8 @@ resolve them.
 
 Dependency direction: `consumables_pages` → `consumables_client` → `consumables_service` (HTTP)
 
-- **`@sudobility/consumables_pages`** / **`@sudobility/consumables_pages_rn`** — UI for the
-  credits store and history. They provide the concrete `ConsumablesAdapter` implementations
+- **`@sudobility/consumables_pages`** (web and React Native) — UI for the
+  credits store and history. It provides the concrete `ConsumablesAdapter` implementations
   injected into `initializeConsumables`.
 - **`@sudobility/consumables_service`** — backend that owns balances, purchases, usage, and the
   approved product catalog. This client calls its API over HTTP.

@@ -8,7 +8,7 @@
 
 Platform-agnostic business logic for a consumable "credits" system (buy credits, track balance,
 record usage, redeem coupons). Ships a service + singleton + HTTP client + React hooks. Consumed
-by `consumables_pages` (web) and `consumables_pages_rn` (RN); talks to `consumables_service`
+by `consumables_pages` (web and RN, one package); talks to `consumables_service`
 over HTTP.
 
 - npm: `@sudobility/consumables_client` (public). Version lives in `package.json` (currently 0.0.40).
